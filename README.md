@@ -1,38 +1,44 @@
-# Anclas · app personal (PWA)
+# Anclas
 
-Tablero de sueño y hábitos para instalar en el celular. Funciona sin internet y guarda todo en el teléfono.
+PWA mobile-first para ordenar hábitos de sueño y del día a día con un sistema de **dos anclas**. Funciona sin conexión y guarda los datos solo en el dispositivo.
 
-## 1. Subirla a GitHub Pages (una sola vez)
+**Demo:** https://willdm22.github.io/anclas/
 
-1. En GitHub creá un repo nuevo, por ejemplo `anclas`. Puede ser público: tus datos no se suben, quedan en el celular.
-2. Subí **todo el contenido** de esta carpeta a la raíz del repo: `index.html`, `app.css`, `manifest.webmanifest`, `sw.js` y las carpetas `vendor/`, `fonts/` e `icons/`.
-   - Desde la web: *Add file → Upload files*, arrastrás todo y le das *Commit*.
-   - Desde la terminal:
-     ```
-     git init && git add . && git commit -m "Anclas v1"
-     git branch -M main
-     git remote add origin https://github.com/TU_USUARIO/anclas.git
-     git push -u origin main
-     ```
-3. En el repo andá a *Settings → Pages*. En *Source* elegí *Deploy from a branch*, después `main` y `/ (root)`, y guardá.
-4. En 1–2 minutos queda online en `https://TU_USUARIO.github.io/anclas/`.
+## Funcionalidades
 
-## 2. Instalarla en el celu
+- **Hoy:** dos hábitos ancla con hora de despertar configurable, checklist por bloques del día con barra de progreso y cierre de día con contador acumulado (sin rachas que se reinicien).
+- **Rescate:** modo alternativo para días de poco descanso, con calculadora de siesta corta según la hora.
+- **Escudo:** guía de respiración animada (4-7-8 y cuadrada) y checklist de rutina nocturna.
+- **Comidas:** ideas de comidas simples y un temporizador de pausas activas configurable (30, 45 o 60 min) con aviso sonoro.
 
-- **Android (Chrome):** abrí el link, tocá el menú ⋮ y después *Instalar app* o *Agregar a la pantalla principal*.
-- **iPhone (Safari):** abrí el link, tocá *Compartir* y después *Agregar a inicio*.
+## Stack
 
-Se abre en pantalla completa, con su propio ícono y sin la barra del navegador.
+- React 18 (UMD) + [htm](https://github.com/developit/htm), sin paso de build para JavaScript.
+- Tailwind CSS 3, compilado a `app.css`.
+- Service worker con estrategia cache-first para uso offline.
+- Web App Manifest con accesos directos (`#escudo`, `#rescate`, `#comidas`).
+- Persistencia en `localStorage`, con fallback en memoria.
 
-**Atajos (Android):** mantené apretado el ícono y te aparecen *Escudo*, *Rescate* y *Comidas*. Podés arrastrar *Escudo* a la pantalla de inicio para tener un acceso directo al modo noche.
+## Estructura
 
-## 3. Actualizarla
+```
+index.html             App (componentes y lógica)
+app.css                Tailwind compilado
+sw.js                  Service worker
+manifest.webmanifest   Manifest de la PWA
+vendor/                React, ReactDOM, htm
+fonts/                 Outfit y Figtree (woff2)
+icons/                 Íconos de la app
+```
 
-Si cambiás algo, editá `sw.js` y subí la versión (`anclas-v1` → `anclas-v2`). Después cerrá la app y volvé a abrirla dos veces para que tome lo nuevo.
+## Desarrollo local
 
-## Notas
+```bash
+npx serve .
+```
 
-- Tus checks, la hora de despertar y los contadores quedan guardados en el celular, no en internet.
-- Si desinstalás la app o borrás los datos del navegador, los contadores vuelven a cero.
-- El timer de postura funciona mientras la app esté abierta. Para los avisos de despertar y dormir, usá las alarmas del celular.
-- Para probarla en la PC: `npx serve .` dentro de esta carpeta. Abrir el `index.html` con doble clic no alcanza, porque el service worker necesita un servidor.
+El service worker necesita servirse por HTTP, así que no alcanza con abrir `index.html` directamente.
+
+## Actualizar la versión en caché
+
+Al modificar archivos, incrementá `VERSION` en `sw.js` (por ejemplo `anclas-v1` → `anclas-v2`) para que los dispositivos descarguen la versión nueva.
