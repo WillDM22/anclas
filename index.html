@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Anclas</title>
+<meta name="theme-color" content="#0c0f0e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Anclas">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="app.css">
+<style>
+/* VOICE: compañero tranquilo, sin culpa; pocas palabras, mucho aire.
+   IDEA: una libreta de noche con dos anclas cosidas en la tapa.
+   PICTURE: la tarjeta de las 2 anclas y el círculo de respiración, grandes.
+   COLOUR/TYPE: noche cálida (#0c0f0e/#17191a), esmeralda suave #6ee7b7, ámbar #f5b971; Outfit + Figtree.
+   LAYOUT: una columna mobile-first, tabs fijas abajo en celular y arriba en escritorio. */
+:root{color-scheme:dark;--bg:#0c0f0e;--card:#17191a;--line:#26292a;--ink:#e9e5de;--mute:#9d9a93;--em:#6ee7b7;--am:#f5b971}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.disp{font-family:Outfit,system-ui,sans-serif}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px}
+.chk{width:26px;height:26px;border-radius:9px;border:2px solid #3a3e3f;display:grid;place-items:center;flex:none;transition:.2s}
+.chk.on{background:var(--em);border-color:var(--em);color:#0c0f0e}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--am);outline-offset:2px}
+.breath{transition-property:transform;transition-timing-function:ease-in-out}
+@font-face{font-family:Outfit;font-weight:500;font-display:swap;src:url(fonts/outfit-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Outfit;font-weight:600;font-display:swap;src:url(fonts/outfit-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Outfit;font-weight:700;font-display:swap;src:url(fonts/outfit-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:Figtree;font-weight:400;font-display:swap;src:url(fonts/figtree-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Figtree;font-weight:500;font-display:swap;src:url(fonts/figtree-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Figtree;font-weight:600;font-display:swap;src:url(fonts/figtree-latin-600-normal.woff2) format("woff2")}
+html{background:#0c0f0e}
+body{padding-top:env(safe-area-inset-top);-webkit-tap-highlight-color:transparent}
+.safe-b{padding-bottom:env(safe-area-inset-bottom)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="root">
+  <div class="max-w-2xl mx-auto px-4 pt-8"><h1 class="text-3xl font-bold">Tablero de Anclas</h1><p class="text-[var(--mute)] mt-1">Cargando tu día…</p></div>
+</div>
+
+<script src="vendor/react.production.min.js"></script>
+<script src="vendor/react-dom.production.min.js"></script>
+<script src="vendor/htm.umd.js"></script>
+<script>
+{
+const {useState,useEffect,useRef}=React;
+const html=htm.bind(React.createElement);
+
+/* ---------- Persistencia segura ---------- */
+const KEY='tablero-anclas-v1';
+let memory=null;
+const load=()=>{try{const r=localStorage.getItem(KEY);if(r)return JSON.parse(r)}catch(e){}return memory};
+const save=s=>{memory=s;try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}};
+const DEF={wake:'08:00',a1:false,a2:false,checks:{},rescue:false,rc:{},night:{},audio:'',closed:0,anchorDays:0,log:[]};
+
+/* ---------- Íconos estilo lucide ---------- */
+const P={
+ sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/>',
+ moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+ life:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="m4.9 4.9 4.3 4.3M14.8 9.2l4.3-4.3M14.8 14.8l4.3 4.3M9.2 14.8l-4.3 4.3"/>',
+ food:'<path d="M3 2v7a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6a2 2 0 0 0 2 2h3Zm0 0v7"/>',
+ check:'<path d="M20 6 9 17l-5-5"/>',
+ anchor:'<circle cx="12" cy="5" r="3"/><path d="M12 22V8M5 12H2a10 10 0 0 0 20 0h-3"/>',
+ phone:'<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/>',
+ head:'<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>',
+ timer:'<path d="M10 2h4M12 14l3-3"/><circle cx="12" cy="14" r="8"/>',
+ drop:'<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7z"/>',
+ monitor:'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+ flame:'<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1.1-2.1-.2-4 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.2.4-2.3 1-3.3.4 1.2 1.3 2.3 3.5 2.8z"/>',
+ rotate:'<path d="M3 12a9 9 0 1 0 9-9 9.8 9.8 0 0 0-6.7 2.7L3 8"/><path d="M3 3v5h5"/>',
+ heart:'<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/>'
+};
+const I=({n,s=20,c=''})=>html`<svg width=${s} height=${s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" className=${c} aria-hidden="true" dangerouslySetInnerHTML=${{__html:P[n]}}></svg>`;
+
+/* ---------- Datos ---------- */
+const BLOCKS=[
+ {t:'Al despertar',ic:'sun',items:[['w1','Vaso grande de agua antes del primer mate'],['w2','1 minuto de frío en las ojeras (agua fría o cuchara fría)']]},
+ {t:'Bloque PC · trabajo y estudio',ic:'monitor',items:[['p1','Pantalla a la altura de los ojos'],['p2','Cada sorbo de agua: hombros atrás + lengua al paladar']]},
+ {t:'Comidas e hidratación',ic:'drop',items:[['c1','2 L de agua pura (aparte del mate)'],['c2','Cada comida con proteína o fibra primero']]},
+ {t:'Tardecita activa · pre-enero',ic:'flame',items:[['m1','20–30 min de movimiento: caminata rápida, soga, flexiones o sentadillas']]},
+ {t:'Noche',ic:'moon',items:[['n1','Cena moderada y con poca sal'],['n2','Limpieza facial + bálsamo labial']]}
+];
+const RESCUE=[
+ ['r1','Me levanté igual a mi hora (nada de cama hasta el mediodía)'],
+ ['r2','Salí 10 min a la luz apenas me levanté'],
+ ['r3','Frío en ojeras 2 veces hoy (mañana y tarde)'],
+ ['r4','Medio litro extra de agua'],
+ ['r5','Último mate o café antes de las 17:00'],
+ ['r6','Esta noche me acuesto temprano, sin compensar de día']
+];
+const NIGHT=[['x1','Elegí el audio de compañía'],['x2','Puse el temporizador de apagado del celular'],['x3','Celular boca abajo, lejos de la mano'],['x4','Hice la respiración (aunque sea 1 minuto)']];
+const AUDIOS=['Podcast tranquilo','Charla de fondo','Música suave','Radio'];
+const FOOD=[
+ {t:'Si hay hambre y solo hay pan',good:['Pan + huevo duro o revuelto','Pan + queso fresco o ricota','Pan + tomate y un chorrito de aceite','Primero un vaso de agua, después el pan'],bad:['Fiambres muy salados (salame, jamón crudo, mortadela)','Pan solo, picoteado durante horas','Pan + mate dulce como única comida']},
+ {t:'Opciones baratas que llenan',good:['Huevo: revuelto con arroz de ayer, o tortilla de papa','Avena: cocida con agua o leche, banana pisada y canela','Lentejas: guiso simple con cebolla, zanahoria y arroz','Arroz + huevo + verdura que haya','Papa al horno o hervida + pollo (muslo es lo más barato)'],bad:[]}
+];
+const pad=n=>String(n).padStart(2,'0');
+const toMin=t=>{const[h,m]=t.split(':').map(Number);return h*60+m};
+const fmt=m=>{m=((m%1440)+1440)%1440;return pad(Math.floor(m/60))+':'+pad(m%60)};
+const nowHM=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())};
+
+function beep(ctx){try{if(!ctx)return;const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=528;g.gain.setValueAtTime(.0001,ctx.currentTime);g.gain.exponentialRampToValueAtTime(.2,ctx.currentTime+.05);g.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+1.2);o.connect(g).connect(ctx.destination);o.start();o.stop(ctx.currentTime+1.3)}catch(e){}}
+
+/* ---------- Piezas ---------- */
+function Check({on,label,onClick,accent='em'}){
+ return html`<button onClick=${onClick} className="w-full flex items-start gap-3 text-left py-2.5 min-h-[44px]">
+  <span className=${'chk mt-0.5 '+(on?'on':'')} style=${on&&accent==='am'?{background:'var(--am)',borderColor:'var(--am)'}:null}>${on&&html`<${I} n="check" s=${16}/>`}</span>
+  <span className=${on?'text-[var(--mute)] line-through decoration-[#3a3e3f]':''}>${label}</span></button>`;
+}
+function Bar({v}){return html`<div className="h-2 rounded-full bg-[#232627] overflow-hidden"><div className="h-full rounded-full transition-all duration-700" style=${{width:v+'%',background:'linear-gradient(90deg,#6ee7b7,#f5b971)'}}></div></div>`}
+
+/* ---------- Tab Hoy ---------- */
+function Hoy({s,set}){
+ const all=BLOCKS.flatMap(b=>b.items.map(i=>i[0]));
+ const done=all.filter(k=>s.checks[k]).length;
+ const [msg,setMsg]=useState('');
+ const close=()=>{
+  const both=s.a1&&s.a2;
+  const d=new Date();const day=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+  set({...s,a1:false,a2:false,checks:{},rc:{},rescue:false,night:{},closed:s.closed+1,anchorDays:s.anchorDays+(both?1:0),log:[...s.log.slice(-29),{day,both,done}]});
+  setMsg(both?'Día cerrado con las 2 anclas. Eso es lo que mueve el reloj. Mañana, lo mismo.':(s.a1||s.a2)?'Día cerrado con una ancla. Una ya cuenta. Mañana vamos por las dos.':'Día cerrado. No pasa nada: mañana arrancás de cero, a tu hora.');
+ };
+ return html`<div className="space-y-5">
+  ${s.rescue&&html`<div className="card p-4 flex gap-3 items-start" style=${{borderColor:'#5a4426',background:'#1f1a12'}}><${I} n="life" c="text-[var(--am)] mt-0.5 flex-none"/><p className="text-sm"><b className="text-[var(--am)]">Modo rescate activo.</b> Hoy el objetivo es solo llegar entero a la noche: las anclas y lo del tab Rescate. El resto es bonus.</p></div>`}
+  <section className="card p-5 sm:p-6" style=${{background:'linear-gradient(160deg,#16231e,#17191a 60%)'}}>
+   <div className="flex items-center gap-2 text-[var(--em)] font-semibold text-sm"><${I} n="anchor" s=${18}/> Las 2 anclas del día</div>
+   <p className="text-[var(--mute)] text-sm mt-1">Si hoy solo hacés esto, el día cuenta.</p>
+   <div className="grid sm:grid-cols-2 gap-3 mt-4">
+    <div className=${'rounded-2xl p-4 border transition '+(s.a1?'border-[var(--em)] bg-[#12251d]':'border-[var(--line)] bg-[#121414]')}>
+     <div className="flex items-center justify-between gap-2"><span className="disp text-lg font-semibold">Despertar</span><${I} n="sun" c="text-[var(--am)]"/></div>
+     <label className="flex items-center gap-2 mt-2 text-sm text-[var(--mute)]">Hora fija
+      <input type="time" value=${s.wake} onChange=${e=>set({...s,wake:e.target.value||'08:00'})} className="bg-[#1d2021] border border-[var(--line)] rounded-lg px-2 py-1 text-[var(--ink)] text-base"/></label>
+     <p className="text-sm mt-2">Levantarte entre <b className="whitespace-nowrap">${fmt(toMin(s.wake)-15)}</b> y <b className="whitespace-nowrap">${fmt(toMin(s.wake)+30)}</b> y salir 5–10 min a la luz natural.</p>
+     <button onClick=${()=>set({...s,a1:!s.a1})} className=${'mt-3 w-full min-h-[44px] rounded-xl font-semibold '+(s.a1?'bg-[var(--em)] text-[#0c0f0e]':'bg-[#232627] text-[var(--ink)]')}>${s.a1?'✓ Hecho':'Marcar hecho'}</button>
+    </div>
+    <div className=${'rounded-2xl p-4 border transition '+(s.a2?'border-[var(--em)] bg-[#12251d]':'border-[var(--line)] bg-[#121414]')}>
+     <div className="flex items-center justify-between gap-2"><span className="disp text-lg font-semibold">Pantalla → audio</span><${I} n="head" c="text-[var(--am)]"/></div>
+     <p className="text-sm mt-2">30 min antes de dormir: celular boca abajo con temporizador y un audio tranquilo de compañía.</p>
+     <p className="text-xs text-[var(--mute)] mt-1">Para dormir a las ${fmt(toMin(s.wake)-480)}, soltá el celu a las <span className="whitespace-nowrap">${fmt(toMin(s.wake)-510)}</span>.</p>
+     <button onClick=${()=>set({...s,a2:!s.a2})} className=${'mt-3 w-full min-h-[44px] rounded-xl font-semibold '+(s.a2?'bg-[var(--em)] text-[#0c0f0e]':'bg-[#232627] text-[var(--ink)]')}>${s.a2?'✓ Hecho':'Marcar hecho'}</button>
+    </div>
+   </div>
+  </section>
+
+  <section className="card p-5">
+   <div className="flex items-baseline justify-between gap-3"><h2 className="text-lg font-semibold">Resto del día</h2><span className="text-sm text-[var(--mute)] whitespace-nowrap">${done} de ${all.length}</span></div>
+   <p className="text-sm text-[var(--mute)] mb-3">Suma, no resta. Lo que no salga, no se arrastra.</p>
+   <${Bar} v=${done/all.length*100}/>
+   <div className="mt-4 divide-y divide-[var(--line)]">
+    ${BLOCKS.map(b=>html`<div key=${b.t} className="py-3">
+     <div className="flex items-center gap-2 text-sm font-semibold text-[var(--am)]"><${I} n=${b.ic} s=${16}/>${b.t}</div>
+     ${b.items.map(([k,l])=>html`<${Check} key=${k} on=${!!s.checks[k]} label=${l} onClick=${()=>set({...s,checks:{...s.checks,[k]:!s.checks[k]}})}/>`)}
+    </div>`)}
+   </div>
+  </section>
+
+  <section className="card p-5">
+   <div className="grid grid-cols-2 gap-3 text-center">
+    <div className="rounded-2xl bg-[#121414] p-4"><div className="disp text-3xl font-bold text-[var(--em)]">${s.anchorDays}</div><div className="text-sm text-[var(--mute)]">días con las 2 anclas</div></div>
+    <div className="rounded-2xl bg-[#121414] p-4"><div className="disp text-3xl font-bold">${s.closed}</div><div className="text-sm text-[var(--mute)]">días cerrados</div></div>
+   </div>
+   ${s.log.length>0&&html`<div className="flex flex-wrap gap-1.5 mt-4" aria-label="Últimos días">${s.log.slice(-14).map((d,i)=>html`<span key=${i} title=${d.day} className="w-5 h-5 rounded-md" style=${{background:d.both?'var(--em)':'#2b2f30'}}></span>`)}</div>`}
+   <p className="text-xs text-[var(--mute)] mt-3">Sin rachas que se rompan: cada día con anclas se suma y queda.</p>
+   <button onClick=${close} className="mt-4 w-full min-h-[48px] rounded-xl font-semibold border border-[var(--am)] text-[var(--am)] flex items-center justify-center gap-2 hover:bg-[#2a2217]"><${I} n="rotate" s=${18}/> Cerrar día y reiniciar</button>
+   ${msg&&html`<p className="mt-3 text-sm text-[var(--em)]" role="status">${msg}</p>`}
+  </section>
+ </div>`;
+}
+
+/* ---------- Tab Rescate ---------- */
+function Rescate({s,set}){
+ const [t,setT]=useState(nowHM());
+ const m=toMin(t);const ok=m<15*60;const end=fmt(m+20);
+ return html`<div className="space-y-5">
+  <section className="card p-5 sm:p-6" style=${s.rescue?{background:'linear-gradient(160deg,#2a2015,#17191a 65%)',borderColor:'#5a4426'}:null}>
+   <h2 className="text-2xl font-bold">¿Dormiste 2–3 horas?</h2>
+   <p className="text-[var(--mute)] mt-1">Pasa. No se compensa durmiendo de día: se corta el ciclo hoy y se duerme de verdad esta noche.</p>
+   <button onClick=${()=>set({...s,rescue:!s.rescue})} role="switch" aria-checked=${s.rescue} className="mt-4 flex items-center gap-3 min-h-[44px]">
+    <span className="w-14 h-8 rounded-full relative transition" style=${{background:s.rescue?'var(--am)':'#2b2f30'}}><span className="absolute top-1 w-6 h-6 rounded-full bg-[#0c0f0e] transition-all" style=${{left:s.rescue?'28px':'4px'}}></span></span>
+    <span className="font-semibold">${s.rescue?'Modo rescate activado':'Activar modo rescate'}</span></button>
+  </section>
+  ${s.rescue&&html`<section className="card p-5">
+   <div className="rounded-xl p-3 bg-[#2a2217] text-[var(--am)] font-semibold text-sm">Regla firme: nada de quedarse en la cama hasta el mediodía.</div>
+   <div className="mt-3">${RESCUE.map(([k,l])=>html`<${Check} key=${k} accent="am" on=${!!s.rc[k]} label=${l} onClick=${()=>set({...s,rc:{...s.rc,[k]:!s.rc[k]}})}/>`)}</div>
+  </section>`}
+  <section className="card p-5">
+   <div className="flex items-center gap-2 font-semibold"><${I} n="timer" c="text-[var(--em)]"/> Calculadora de siesta segura</div>
+   <p className="text-sm text-[var(--mute)] mt-1">Máximo 20 minutos y siempre antes de las 15:00.</p>
+   <label className="flex items-center gap-3 mt-3 text-sm">Me acuesto a las
+    <input type="time" value=${t} onChange=${e=>setT(e.target.value||nowHM())} className="bg-[#1d2021] border border-[var(--line)] rounded-lg px-2 py-1.5 text-base"/>
+    <button onClick=${()=>setT(nowHM())} className="text-[var(--em)] underline min-h-[44px]">ahora</button></label>
+   ${ok?html`<div className="mt-4 rounded-2xl p-4 bg-[#12251d] border border-[#1f4a3a]"><div className="text-sm text-[var(--mute)]">Poné la alarma a las</div><div className="disp text-5xl font-bold text-[var(--em)]">${end}</div><p className="text-sm mt-2">Al sonar: levantate, agua fría en la cara y 5 min de luz. No “cinco minutitos más”.</p></div>`
+   :html`<div className="mt-4 rounded-2xl p-4 bg-[#2a2217] border border-[#5a4426]"><div className="disp text-2xl font-bold text-[var(--am)]">Hoy ya no hay siesta</div><p className="text-sm mt-2">Después de las 15 te roba el sueño de la noche. Probá: caminata de 10 min, agua fría en la cara o una ducha tibia. Aguantá hasta la noche, que hoy vas a dormir mejor.</p></div>`}
+  </section>
+  <section className="card p-5 grid sm:grid-cols-3 gap-3 text-sm">
+   <div className="rounded-xl bg-[#121414] p-4"><b className="text-[var(--em)]">Frío local</b><p className="text-[var(--mute)] mt-1">Cuchara de la heladera o agua fría, 1 min, mañana y tarde.</p></div>
+   <div className="rounded-xl bg-[#121414] p-4"><b className="text-[var(--em)]">Agua extra</b><p className="text-[var(--mute)] mt-1">Medio litro más de lo normal, en sorbos durante el día.</p></div>
+   <div className="rounded-xl bg-[#121414] p-4"><b className="text-[var(--am)] whitespace-nowrap">Corte 17:00</b><p className="text-[var(--mute)] mt-1">Último mate o café. Después, agua o té sin cafeína.</p></div>
+  </section>
+ </div>`;
+}
+
+/* ---------- Respiración ---------- */
+const PATS={'478':{n:'4-7-8',ph:[['Inhalá por la nariz',4,1],['Sostené',7,1],['Exhalá por la boca',8,.55]]},box:{n:'Cuadrada',ph:[['Inhalá',4,1],['Sostené',4,1],['Exhalá',4,.55],['Sostené',4,.55]]}};
+function Breath(){
+ const [p,setP]=useState('478');const [run,setRun]=useState(false);
+ const [i,setI]=useState(0);const [left,setLeft]=useState(0);const [total,setTotal]=useState(120);
+ const ph=PATS[p].ph;
+ const st=useRef({i:0,left:0,total:120});
+ useEffect(()=>{if(!run)return;const id=setInterval(()=>{
+  const r=st.current;r.total--;r.left--;
+  if(r.left<=0){r.i=(r.i+1)%ph.length;r.left=ph[r.i][1]}
+  setI(r.i);setLeft(r.left);setTotal(Math.max(0,r.total));
+  if(r.total<=0)setRun(false);
+ },1000);return()=>clearInterval(id)},[run,p]);
+ const start=()=>{st.current={i:0,left:ph[0][1],total:120};setI(0);setLeft(ph[0][1]);setTotal(120);setRun(true)};
+ const cur=ph[i];const scale=run?cur[2]:.55;const dur=run?cur[1]:.6;
+ return html`<section className="card p-5 sm:p-6">
+  <div className="flex items-center justify-between gap-3 flex-wrap"><h2 className="text-lg font-semibold">Respiración · 2 minutos</h2>
+   <div className="flex gap-1 bg-[#121414] rounded-xl p-1">${Object.entries(PATS).map(([k,v])=>html`<button key=${k} onClick=${()=>{setRun(false);setP(k)}} className=${'px-3 min-h-[40px] rounded-lg text-sm font-semibold '+(p===k?'bg-[#26302c] text-[var(--em)]':'text-[var(--mute)]')}>${v.n}</button>`)}</div></div>
+  <div className="relative mx-auto my-6 w-64 h-64 max-w-full grid place-items-center">
+   <div className="absolute inset-0 rounded-full border border-[#24302b]"></div>
+   <div className="breath absolute inset-3 rounded-full" style=${{transform:'scale('+scale+')',transitionDuration:dur+'s',background:'radial-gradient(circle at 40% 35%,#8af0c6,#2f8f6c 55%,#153a2e)',boxShadow:'0 0 60px #6ee7b733'}}></div>
+   <div className="relative text-center transition-colors duration-700" style=${scale>.8?{color:'#0c0f0e',textShadow:'0 0 12px #b6f5da'}:{color:'var(--ink)',textShadow:'0 1px 8px #000'}}>
+    <div className="disp text-xl font-bold">${run?cur[0]:'Listo cuando vos'}</div>${run&&html`<div className="disp text-4xl font-bold">${left}</div>`}</div>
+  </div>
+  <div className="flex items-center justify-between gap-3"><span className="text-sm text-[var(--mute)] whitespace-nowrap">Quedan ${Math.floor(total/60)}:${pad(total%60)}</span>
+   <button onClick=${run?()=>setRun(false):start} className="min-h-[48px] px-6 rounded-xl font-semibold bg-[var(--em)] text-[#0c0f0e]">${run?'Pausar':total===0?'Otra vuelta':'Empezar'}</button></div>
+  ${total===0&&html`<p className="text-sm text-[var(--em)] mt-3" role="status">Bien. Ahora celular boca abajo y dejá que el audio te acompañe.</p>`}
+ </section>`;
+}
+
+/* ---------- Tab Escudo Nocturno ---------- */
+function Escudo({s,set}){
+ const n=NIGHT.filter(([k])=>s.night[k]).length;
+ return html`<div className="space-y-5">
+  <section className="px-1"><h2 className="text-2xl font-bold">Escudo nocturno</h2>
+   <p className="text-[var(--mute)] mt-1">El silencio no tiene que ser total. Cambiamos la pantalla por una voz o música que te acompañe, y el cuerpo baja solo.</p></section>
+  <${Breath}/>
+  <section className="card p-5">
+   <h2 className="text-lg font-semibold">Desconexión suave</h2>
+   <p className="text-sm text-[var(--mute)] mt-1 mb-3">¿Qué te acompaña hoy?</p>
+   <div className="grid grid-cols-2 gap-2">${AUDIOS.map(a=>html`<button key=${a} onClick=${()=>set({...s,audio:a,night:{...s.night,x1:true}})} className=${'min-h-[48px] rounded-xl text-sm font-semibold border '+(s.audio===a?'border-[var(--am)] text-[var(--am)] bg-[#2a2217]':'border-[var(--line)] text-[var(--ink)] bg-[#121414]')}>${a}</button>`)}</div>
+   <div className="mt-4"><${Bar} v=${n/NIGHT.length*100}/></div>
+   <div className="mt-2">${NIGHT.map(([k,l])=>html`<${Check} key=${k} on=${!!s.night[k]} label=${l} onClick=${()=>set({...s,night:{...s.night,[k]:!s.night[k]}})}/>`)}</div>
+   ${n===NIGHT.length&&html`<button onClick=${()=>set({...s,a2:true})} className="mt-3 w-full min-h-[48px] rounded-xl font-semibold bg-[var(--em)] text-[#0c0f0e]">${s.a2?'✓ Ancla 2 cumplida. Buenas noches.':'Marcar Ancla 2 como cumplida'}</button>`}
+  </section>
+  <section className="card p-5 flex gap-3 items-start"><${I} n="heart" c="text-[var(--am)] flex-none mt-0.5"/>
+   <p className="text-sm text-[var(--mute)]">Si una noche el miedo o la angustia aprietan fuerte, no tenés que bancarlo solo: un mensaje a alguien de confianza también cuenta como escudo. Y si se repite mucho, hablarlo con un profesional ayuda de verdad.</p></section>
+ </div>`;
+}
+
+/* ---------- Postura ---------- */
+function Postura(){
+ const [len,setLen]=useState(45);const [end,setEnd]=useState(null);const [now,setNow]=useState(Date.now());
+ const [alert,setAlert]=useState(false);const [eye,setEye]=useState(0);const ctx=useRef(null);
+ useEffect(()=>{if(!end&&!eye)return;const id=setInterval(()=>{const t=Date.now();setNow(t);
+  if(end&&t>=end){setEnd(null);setAlert(true);beep(ctx.current)}
+  setEye(e=>e>0?e-1:0)},1000);return()=>clearInterval(id)},[end,eye]);
+ const start=()=>{try{ctx.current=ctx.current||new (window.AudioContext||window.webkitAudioContext)();ctx.current.resume()}catch(e){}setAlert(false);setEnd(Date.now()+len*60000);setNow(Date.now())};
+ const rem=end?Math.max(0,Math.round((end-now)/1000)):len*60;
+ return html`<section className="card p-5 sm:p-6">
+  <div className="flex items-center gap-2 font-semibold"><${I} n="monitor" c="text-[var(--em)]"/> Timer de postura PC</div>
+  <div className="flex flex-wrap items-center justify-between gap-4 mt-4">
+   <div className="disp text-6xl font-bold tabular-nums" style=${{color:end?'var(--em)':'var(--ink)'}}>${pad(Math.floor(rem/60))}:${pad(rem%60)}</div>
+   <div className="flex gap-1 bg-[#121414] rounded-xl p-1">${[30,45,60].map(m=>html`<button key=${m} disabled=${!!end} onClick=${()=>setLen(m)} className=${'px-3 min-h-[40px] rounded-lg text-sm font-semibold '+(len===m?'bg-[#26302c] text-[var(--em)]':'text-[var(--mute)]')}>${m} min</button>`)}</div>
+  </div>
+  <button onClick=${end?()=>setEnd(null):start} className=${'mt-4 w-full min-h-[48px] rounded-xl font-semibold '+(end?'bg-[#232627]':'bg-[var(--em)] text-[#0c0f0e]')}>${end?'Detener':'Arrancar bloque'}</button>
+  ${alert&&html`<div className="mt-4 rounded-2xl p-4 bg-[#2a2217] border border-[#5a4426]" role="alert">
+   <div className="disp text-xl font-bold text-[var(--am)]">Pausa de 20 segundos</div>
+   <ul className="text-sm mt-2 space-y-1 list-disc pl-5"><li>Mirá algo lejano (6 m o más) por la ventana.</li><li>Orejas alineadas sobre los hombros, mentón apenas adentro.</li><li>Lengua entera apoyada en el paladar, dientes sin apretar.</li><li>Un sorbo de agua.</li></ul>
+   <div className="flex gap-2 mt-3"><button onClick=${()=>setEye(20)} className="flex-1 min-h-[44px] rounded-xl font-semibold border border-[var(--am)] text-[var(--am)]">${eye?'Mirando lejos… '+eye:'Contar 20 s'}</button>
+   <button onClick=${start} className="flex-1 min-h-[44px] rounded-xl font-semibold bg-[var(--em)] text-[#0c0f0e]">Otro bloque</button></div></div>`}
+  <p className="text-xs text-[var(--mute)] mt-3">Funciona con esta pestaña abierta; suena un tono suave al terminar.</p>
+ </section>`;
+}
+
+/* ---------- Tab Comidas & Postura ---------- */
+function Comidas(){
+ return html`<div className="space-y-5">
+  ${FOOD.map(f=>html`<section key=${f.t} className="card p-5">
+   <h2 className="text-lg font-semibold">${f.t}</h2>
+   <div className=${'grid gap-3 mt-3 '+(f.bad.length?'sm:grid-cols-2':'')}>
+    <div className="rounded-xl bg-[#12251d] border border-[#1f4a3a] p-4"><div className="text-sm font-semibold text-[var(--em)] mb-2">${f.bad.length?'Acompañalo con':'Ideas rápidas'}</div>
+     <ul className="space-y-1.5 text-sm">${f.good.map(g=>html`<li key=${g} className="flex gap-2"><${I} n="check" s=${16} c="text-[var(--em)] flex-none mt-0.5"/>${g}</li>`)}</ul></div>
+    ${f.bad.length>0&&html`<div className="rounded-xl bg-[#121414] border border-[var(--line)] p-4"><div className="text-sm font-semibold text-[var(--am)] mb-2">Mejor evitar</div>
+     <ul className="space-y-1.5 text-sm text-[var(--mute)]">${f.bad.map(g=>html`<li key=${g}>· ${g}</li>`)}</ul></div>`}
+   </div>
+   ${!f.bad.length&&html`<p className="text-xs text-[var(--mute)] mt-3">Truco: cociná doble de arroz o lentejas y guardá en la heladera; al otro día es comida en 5 minutos.</p>`}
+  </section>`)}
+  <${Postura}/>
+ </div>`;
+}
+
+/* ---------- App ---------- */
+const TABS=[['hoy','Hoy','sun'],['rescate','Rescate','life'],['escudo','Escudo','moon'],['comidas','Comidas','food']];
+function App(){
+ const [s,setS]=useState(()=>({...DEF,...(load()||{})}));
+ const [tab,setTab]=useState(()=>{const h=location.hash.slice(1);return TABS.some(t=>t[0]===h)?h:'hoy'});
+ const set=n=>{setS(n);save(n)};
+ useEffect(()=>{const f=()=>{const h=location.hash.slice(1);if(TABS.some(t=>t[0]===h))setTab(h)};addEventListener('hashchange',f);return()=>removeEventListener('hashchange',f)},[]);
+ const go=t=>{setTab(t);try{history.replaceState(null,'','#'+t)}catch(e){}window.scrollTo(0,0)};
+ const hr=new Date().getHours();const greet=hr<12?'Buen día':hr<20?'Buenas tardes':'Buenas noches';
+ const V={hoy:Hoy,rescate:Rescate,escudo:Escudo,comidas:Comidas}[tab];
+ return html`<div className="max-w-2xl mx-auto px-4 pb-28 sm:pb-12">
+  <header className="pt-7 pb-4 flex items-end justify-between gap-3">
+   <div><h1 className="text-3xl sm:text-4xl font-bold leading-tight">${greet}</h1><p className="text-[var(--mute)] text-sm">Dos anclas, sin culpa. Enero se prepara hoy.</p></div>
+   <div className="text-right text-xs text-[var(--mute)] whitespace-nowrap">Despertar<div className="disp text-xl font-semibold text-[var(--am)]">${s.wake}</div></div>
+  </header>
+  <nav className="safe-b fixed sm:sticky bottom-0 sm:top-0 left-0 right-0 z-10 bg-[#0c0f0ef2] backdrop-blur border-t sm:border-t-0 sm:border-b border-[var(--line)] sm:mb-5">
+   <div className="max-w-2xl mx-auto grid grid-cols-4">${TABS.map(([k,l,ic])=>html`<button key=${k} onClick=${()=>go(k)} aria-current=${tab===k?'page':null} className=${'flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 py-2.5 min-h-[56px] text-xs sm:text-sm font-semibold '+(tab===k?'text-[var(--em)]':'text-[var(--mute)]')}>
+    <${I} n=${ic} s=${20}/>${l}${k==='rescate'&&s.rescue&&html`<span className="w-1.5 h-1.5 rounded-full bg-[var(--am)]"></span>`}</button>`)}</div>
+  </nav>
+  <main className="mt-2 sm:mt-0"><${V} s=${s} set=${set}/></main>
+ </div>`;
+}
+if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
+ReactDOM.createRoot(document.getElementById('root')).render(html`<${App}/>`);
+}
+</script>
+</body>
+</html>

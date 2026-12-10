@@ -1,0 +1,22 @@
+{
+  "name": "Anclas · Sueño y hábitos",
+  "short_name": "Anclas",
+  "description": "Tablero personal de 2 anclas: despertar fijo, escudo nocturno, modo rescate, comidas y postura.",
+  "lang": "es-AR",
+  "start_url": "./#hoy",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0c0f0e",
+  "theme_color": "#0c0f0e",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Escudo nocturno", "short_name": "Escudo", "url": "./#escudo", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Modo rescate", "short_name": "Rescate", "url": "./#rescate", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Comidas y postura", "short_name": "Comidas", "url": "./#comidas", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
